@@ -12,6 +12,12 @@ I_HALT, I_NOP, I_RRMOVQ, I_IRMOVQ = 0, 1, 2, 3
 I_RMMOVQ, I_MRMOVQ, I_ALU, I_JMP = 4, 5, 6, 7
 I_CALL, I_RET, I_PUSHQ, I_POPQ = 8, 9, 10, 11
 
+ALU_ADD, ALU_SUB, ALU_AND, ALU_XOR = 0, 1, 2, 3
+
+# 只有 OPq、条件传送和跳转使用非零功能码。
+MAX_IFUN = {I_ALU: ALU_XOR, I_RRMOVQ: 6, I_JMP: 6}
+
+
 class Y86Simulator:
     def __init__(self, mem_size=8192):
         self.REG_NAMES = {
@@ -92,123 +98,151 @@ class Y86Simulator:
         if ifun == 6: return not (sf ^ of) and not zf 
         return False
 
-    # ---------------- 核心 FSM 逻辑 (需实现) ----------------
-    
+    # ---------------- 顺序执行的六个阶段 ----------------
+
     def fetch(self):
-        """
-        取指阶段 (Fetch)
-        任务:
-        1. 从 self.PC 指向的内存地址读取指令字节 (icode 和 ifun)。
-           如果内存地址非法，将 self.STAT 置为 ADR 并 return。
-        2. 验证 icode 的合法性。如果不属于标准指令集，将 self.STAT 置为 INS 并 return。
-           如果遇到 halt 指令，将 self.STAT 置为 HLT 并 return。
-        3. 根据 icode 判断该指令是否需要寄存器指示符字节 (need_reg) 和 8 字节常数 (need_valC)。
-        4. 如果 need_reg，读取寄存器指示符并分别赋值给 self.rA 和 self.rB。
-        5. 如果 need_valC，读取 8 字节常数赋值给 self.valC。
-        6. 计算出下一条指令的地址，并赋值给 self.valP。
-        
-        提示: 使用 read_mem(addr, size) 读取内存。注意更新地址偏移量。
-        """
-        if self.PC < 0 or self.PC >= self.mem_size:
-            self.STAT = ADR
-            return
-            
+        """取指：解析变长指令，计算顺序执行时的下一地址 valP。"""
         byte0 = self.read_mem(self.PC, 1)
-        if self.STAT != AOK: return
-        
-        # 已经为你提取出了当前指令的操作码，请保留下方两条赋值，继续向下实现
+        if self.STAT != AOK:
+            return
+
         self.icode = byte0 >> 4
         self.ifun = byte0 & 0x0F
-        
-        # TODO: 请在此处实现取指阶段的完整逻辑
-        pass
+
+        if self.icode > I_POPQ or self.ifun > MAX_IFUN.get(self.icode, 0):
+            self.STAT = INS
+            return
+        if self.icode == I_HALT:
+            self.STAT = HLT
+            return
+
+        need_reg = self.icode in (
+            I_RRMOVQ, I_IRMOVQ, I_RMMOVQ, I_MRMOVQ, I_ALU, I_PUSHQ, I_POPQ
+        )
+        need_valC = self.icode in (I_IRMOVQ, I_RMMOVQ, I_MRMOVQ, I_JMP, I_CALL)
+
+        # 未编码的字段恢复默认值，避免沿用上一条指令的操作数。
+        self.rA = self.rB = RNONE
+        self.valC = 0
+        addr = self.PC + 1
+        if need_reg:
+            reg_byte = self.read_mem(addr, 1)
+            if self.STAT != AOK:
+                return
+            self.rA = reg_byte >> 4
+            self.rB = reg_byte & 0x0F
+            addr += 1
+
+        if need_valC:
+            self.valC = self.read_mem(addr, 8)
+            if self.STAT != AOK:
+                return
+            addr += 8
+
+        self.valP = addr
 
     def decode(self):
-        """
-        译码阶段 (Decode)
-        任务:
-        1. 根据 self.icode 判断需要读取哪些寄存器，设置 srcA 和 srcB。
-           注意：某些指令（如 pushq, popq, call, ret）隐式使用 %rsp 作为源操作数，需特殊处理。
-        2. 从寄存器文件 (self.REG) 中读取 srcA 和 srcB 的值，分别赋值给 self.valA 和 self.valB。
-           如果 src 不存在 (RNONE)，则读取值为 0。
-        """
-        srcA = RNONE
-        srcB = RNONE
-        
-        # TODO: 请在此处实现译码阶段的完整逻辑，正确设置 srcA 和 srcB，并读取赋值给 valA 和 valB
-        pass
+        """译码：选择两个源寄存器，读取本条指令执行前的值。"""
+        srcA = RNONE    # 用于读取
+        srcB = RNONE    # 用于计算
+
+        if self.icode in (I_RRMOVQ, I_RMMOVQ, I_ALU, I_PUSHQ):
+            srcA = self.rA
+        elif self.icode in (I_POPQ, I_RET):
+            srcA = RSP  # 保留旧栈顶作为访存地址
+
+        if self.icode in (I_RMMOVQ, I_MRMOVQ, I_ALU):
+            srcB = self.rB
+        elif self.icode in (I_PUSHQ, I_POPQ, I_CALL, I_RET):
+            srcB = RSP  # 用于计算新栈顶
+
+        self.valA = self.REG[srcA]
+        self.valB = self.REG[srcB]
 
     def execute(self):
-        """
-        执行阶段 (Execute)
-        任务:
-        1. 初始化 self.valE = 0 和 self.Cnd = False。
-        2. 为 ALU 运算准备操作数 aluA 和 aluB。它们的值取决于当前的指令 (self.icode)。
-           例如：算术运算时，aluA 取 valA，aluB 取 valB；
-                 内存访问指令 (rmmovq, mrmovq) 需计算地址，aluA 取 valC，aluB 取 valB。
-                 栈操作时，需进行 +8 或 -8 运算。
-        3. 执行 ALU 逻辑：
-           - 如果是普通地址计算，直接 valE = aluB + aluA (需截断至64位无符号整数，可调用 uint64)。
-           - 如果是 OPq 指令 (I_ALU)，根据 self.ifun 执行相应的加减或位运算，
-             并将结果赋值给 self.valE。
-             * 重要：如果是 OPq 指令，还需根据运算结果正确更新条件码寄存器 self.CC ("ZF", "SF", "OF")。
-               请使用 self.sign_extend() 将无符号数转为有符号数进行带符号运算和溢出判定。
-        4. 条件判断 (针对 jXX 和 cmovXX)：调用 self.check_cond(self.ifun) 获取条件是否成立，赋值给 self.Cnd。
-        """
+        """执行：计算传送值、有效地址或运算结果，并判断传送和跳转条件。"""
         self.valE = 0
         self.Cnd = False
-        
-        aluA = 0
-        aluB = 0
-        
-        # TODO: 请在此处实现执行阶段的完整逻辑，包含 ALU 运算、条件码更新和分支跳转判定
-        pass
+
+        if self.icode in (I_RRMOVQ, I_JMP):
+            self.Cnd = bool(self.check_cond(self.ifun))
+
+        if self.icode == I_RRMOVQ:
+            self.valE = self.valA
+        elif self.icode == I_IRMOVQ:
+            self.valE = self.valC
+        elif self.icode in (I_RMMOVQ, I_MRMOVQ):
+            self.valE = self.uint64(self.valB + self.valC)
+        elif self.icode in (I_PUSHQ, I_CALL):
+            self.valE = self.uint64(self.valB - 8)
+        elif self.icode in (I_POPQ, I_RET):
+            self.valE = self.uint64(self.valB + 8)
+        elif self.icode == I_ALU:
+            self._execute_opq()
+
+    def _execute_opq(self):
+        """仅 OPq 更新条件码，地址计算和栈指针调整保留原条件码。"""
+        aluA = self.sign_extend(self.valA)
+        aluB = self.sign_extend(self.valB)
+
+        if self.ifun == ALU_ADD:
+            result = aluB + aluA
+        elif self.ifun == ALU_SUB:
+            result = aluB - aluA  # subq rA, rB 的目标是 rB
+        elif self.ifun == ALU_AND:
+            result = aluB & aluA
+        else:  # ALU_XOR，取指时已校验功能码
+            result = aluB ^ aluA
+
+        # Python 保留精确结果。用截断前的值判断溢出，用低 64 位判断零和符号。
+        self.valE = self.uint64(result)
+        self.CC["ZF"] = int(self.valE == 0)
+        self.CC["SF"] = self.valE >> 63
+        self.CC["OF"] = int(not (-(1 << 63) <= result < (1 << 63)))
 
     def memory_stage(self):
-        """
-        访存阶段 (Memory)
-        任务:
-        1. 根据指令类型确定内存访问的地址 (addr)。通常为 valE 或 valA。
-        2. 判断是否需要写内存 (I_RMMOVQ, I_PUSHQ, I_CALL)。
-           如果是，调用 self.write_mem(addr, 8, value) 将相应的值写入内存。
-           注意：不同的指令写入内存的数据不同 (例如 PUSHQ 写入 valA，CALL 写入 valP)。
-        3. 判断是否需要读内存 (I_MRMOVQ, I_POPQ, I_RET)。
-           如果是，调用 self.read_mem(addr, 8) 读取 8 字节数据，并赋值给 self.valM。
-        """
+        """访存：压栈写入新栈顶，弹栈从旧栈顶读取。"""
         self.valM = 0
-        
-        # TODO: 请在此处实现访存阶段的完整读写逻辑
-        pass
+
+        if self.icode in (I_RMMOVQ, I_PUSHQ):
+            # pushq %rsp 压入的是译码时保存的旧 %rsp。
+            self.write_mem(self.valE, 8, self.valA)
+        elif self.icode == I_CALL:
+            self.write_mem(self.valE, 8, self.valP)  # 保存返回地址
+        elif self.icode == I_MRMOVQ:
+            self.valM = self.read_mem(self.valE, 8)
+        elif self.icode in (I_POPQ, I_RET):
+            self.valM = self.read_mem(self.valA, 8)
 
     def write_back(self):
-        """
-        写回阶段 (Write Back)
-        任务:
-        1. 确定 valE 的目标寄存器 (dstE)。通常为 rB，栈操作时为 %rsp。
-           注意：如果是 cmovXX，只有当 self.Cnd 为 True 时，才将结果写回。
-        2. 确定 valM 的目标寄存器 (dstM)。通常为 rA。
-        3. 如果目标寄存器不是 RNONE，将对应的值 (valE 或 valM) 写入对应的寄存器。
-           注意：依据 CS:APP Y86-64 异常栈语义，弹栈到 %rsp 时（如 popq %rsp），
-           如果 dstE 和 dstM 同为 %rsp，需确保从内存读出的 valM 能最终覆盖掉运算得出的 valE。
-        """
+        """写回：分别选择 ALU 结果和内存读出值的目标寄存器。"""
         dstE = RNONE
         dstM = RNONE
-        
-        # TODO: 请在此处实现寄存器写回的完整逻辑
-        pass
+
+        if self.icode in (I_IRMOVQ, I_ALU):
+            dstE = self.rB
+        elif self.icode == I_RRMOVQ and self.Cnd:
+            dstE = self.rB
+        elif self.icode in (I_PUSHQ, I_POPQ, I_CALL, I_RET):
+            dstE = RSP
+
+        if self.icode in (I_MRMOVQ, I_POPQ):
+            dstM = self.rA
+
+        # popq %rsp 的两个目标相同，后写入的 valM 必须覆盖递增后的栈指针。
+        if dstE != RNONE:
+            self.REG[dstE] = self.valE
+        if dstM != RNONE:
+            self.REG[dstM] = self.valM
 
     def update_pc(self):
-        """
-        更新 PC 阶段 (Update PC)
-        任务:
-        根据指令类型和条件码决定下一个周期的 PC 值。
-        - call 指令：PC 更新为调用目标 (valC)。
-        - jXX 指令：当条件成立 (Cnd 为真) 时更新为目标地址 (valC)。
-        - ret 指令：PC 更新为从栈中弹出的返回地址 (valM)。
-        - 其它默认情况：PC 顺序更新为下一条指令的地址 (valP)。
-        """
-        # TODO: 请在此处实现 PC 更新逻辑
-        pass
+        """更新 PC：选择调用或跳转目标、栈中的返回地址或顺序地址。"""
+        if self.icode == I_CALL or (self.icode == I_JMP and self.Cnd):
+            self.PC = self.valC
+        elif self.icode == I_RET:
+            self.PC = self.valM
+        else:
+            self.PC = self.valP
 
     # ---------------- JSON 序列化输出 ----------------
     def dump_state(self):
@@ -256,7 +290,8 @@ class Y86Simulator:
             self.decode()
             self.execute()
             self.memory_stage()
-            
+
+            # 访存越界仍要完成写回，随后停在当前 PC，便于定位出错指令。
             self.write_back()
             
             if self.STAT != AOK: 
