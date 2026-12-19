@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Y86-64 · 递归求和 — asumr.yo</title>
+<style>*{box-sizing:border-box}
+:root{
+  --paper:#faf9f5;--oat:#f5f4ed;--warm:#e8e6dc;--ink:#141413;--rule:#dedcd1;--muted:#5e5d59;
+  --rust:#ac4827;--teal:#245749;--sans:Inter,"Segoe UI","Microsoft YaHei",sans-serif;
+  --serif:"Source Serif 4",Georgia,"Noto Serif SC",SimSun,serif;
+  --mono:"JetBrains Mono",Consolas,"SFMono-Regular",monospace;
+  --gutter:clamp(18px,3.1vw,80px);--gap:clamp(14px,1.7vw,38px);--fs:clamp(14px,1.14vw,22px);
+}
+body{margin:0;background:var(--paper);color:var(--ink);font:var(--fs)/1.4 var(--sans);height:100dvh;min-height:620px;display:grid;grid-template-rows:clamp(62px,9vh,100px) minmax(0,1fr) clamp(78px,11vh,124px) clamp(84px,11vh,120px)}
+button,select,input{font:inherit;color:inherit;cursor:pointer}
+button,select{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;background:none;border:none;padding:0;border-radius:8px}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #d18248;outline-offset:2px}
+button:hover:not(:disabled){background:var(--warm)}
+code,kbd,.filename,#formula,#status,#count,#board,.slot,#stackInfo,#regs b,#flags b,#listing{font-family:var(--mono);font-variant-numeric:tabular-nums}
+header,footer,nav,.brand,.heading,.transport,.switch,.registers,#regs,#flags,.meter,#steps,#stackInfo,.legend{display:flex;align-items:center}
+header,.registers,footer{padding-inline:var(--gutter);justify-content:space-between}
+header{border-bottom:1px solid var(--rule)}
+.brand{gap:14px}
+#mark{width:clamp(34px,3.25vw,60px)}
+h1,h2{margin:0;line-height:1.2}
+h1{font:700 clamp(26px,2.3vw,44px)/1 Arial,sans-serif;letter-spacing:-.055em}
+.brand span{font:500 clamp(22px,1.98vw,38px)/1.1 var(--serif);letter-spacing:.06em;padding-left:18px;border-left:1px solid #c2c0b6}
+nav{gap:6px;font-size:.94em}
+nav button,#close{min-height:36px;padding:0 14px}
+#present{background:var(--ink);color:var(--paper);border-radius:10px;padding:0 18px;margin-left:8px}
+#present:hover{background:#383833}
+#present.running{background:var(--warm);color:var(--ink)}
+main{display:grid;grid-template-columns:24% minmax(0,1fr) 25%;padding:clamp(10px,2.2vh,30px) var(--gutter);min-height:0}
+main section{min-width:0;min-height:0}
+.source,.stack,.center{display:flex;flex-direction:column}
+.source{padding-right:var(--gap);border-right:1px solid var(--rule)}
+.stack{padding-left:var(--gap);border-left:1px solid var(--rule)}
+.center{padding:0 var(--gap)}
+.heading{justify-content:space-between;gap:8px;min-height:max(34px,1.65em);margin-bottom:clamp(8px,1.4vh,22px)}
+h2{font-size:clamp(18px,1.48vw,30px);font-weight:650;white-space:nowrap}
+.filename{font-size:.94em;color:var(--muted)}
+#listing{position:relative;flex:1;min-height:0;display:grid;grid-template-rows:repeat(22,1fr);overflow:auto;scrollbar-width:thin;font-size:clamp(13px,min(1.12vw,2.03vh),22px)}
+#listing button{font-family:inherit;display:grid;grid-template-columns:4.6em 4.35em 1fr;align-items:center;gap:0;text-align:left;padding:0 .15em 0 .6em;position:relative;line-height:1.12;border-radius:4px;min-height:1.12em}
+#listing button span:first-child{color:#77756c;font-size:.9em}
+#listing button b{color:var(--teal);font-weight:600}
+#listing .current,#listing .current:hover{background:#f5e2d4;color:#87381f}
+#listing .current b,#listing .current span:first-child{color:#913a1d}
+#listing .current::before{position:absolute;content:"";height:75%;width:3px;border-radius:2px;left:0;background:var(--rust)}
+.label{color:#7a6654;display:flex;align-items:center;font-weight:bold;padding-left:.55em;line-height:1.1}
+.label::after{content:"";margin-left:12px;height:1px;flex:1;background:var(--rule)}
+#status{font-size:.9em;color:var(--muted);display:flex;align-items:center;gap:.4em;white-space:nowrap}
+#status b{margin-left:.5em;font-weight:500;color:var(--ink)}
+#status i{width:.56em;height:.56em;background:#52785b;border-radius:50%}
+#status i.halt{background:var(--rust)}
+.switch{background:var(--oat);border-radius:10px;padding:3px;gap:1px}
+.switch button{font-size:.88em;min-height:28px;padding:0 13px;color:var(--muted)}
+.switch [aria-pressed=true]{background:var(--warm);color:var(--ink);font-weight:600}
+#figure{flex:1;min-height:0;position:relative}
+#board{display:block;width:100%;height:100%;position:absolute}
+.wire{stroke:#74917c;stroke-width:2.3}
+.pulse{display:none}
+.lit .wire{stroke:#ffda83;stroke-width:5;marker-end:url(#arrow);filter:drop-shadow(0 0 4px #fda649)}
+.lit .pulse{display:block;stroke:white;stroke-width:4;stroke-linecap:round;stroke-dasharray:10 90;animation:flow var(--pulse) linear infinite}
+@keyframes flow{to{stroke-dashoffset:-100}}
+.lit .rim{stroke:#ffda83;stroke-width:3;fill:#463520}
+.lit .light{fill:#ffda83;filter:drop-shadow(0 0 3px #ffbd4b)}
+.lit .chipName{fill:#ffda83}
+#signals:not([hidden]){height:100%;display:grid;grid-template-rows:repeat(6,1fr);overflow-y:auto}
+#signals button{display:grid;grid-template-columns:5em 1fr;text-align:left;padding:.28em .7em;border-top:1px solid var(--rule);white-space:normal;border-radius:0;font-size:.95em}
+#signals button[aria-pressed=true]{background:var(--warm)}
+#signals span{font-family:var(--mono);font-weight:600;word-break:break-word}
+#signals small{display:block;font:400 .91em/1.4 var(--sans);color:var(--muted)}
+#steps{justify-content:space-between;gap:4px;padding:clamp(8px,1.7vh,24px) 0 clamp(7px,1.3vh,18px)}
+#steps button{flex:1;gap:.3em;min-height:2.35em;font-size:.96em;border-radius:7px}
+#steps button:last-child{flex:1.3}
+#steps span{font:.88em var(--mono);color:var(--muted)}
+#steps [aria-pressed=true],#steps [aria-pressed=true]:hover{background:var(--ink);color:var(--paper)}
+#steps [aria-pressed=true] span{color:#ddd9cc}
+.explain{border-top:1px solid var(--rule);padding-top:clamp(8px,1.45vh,20px);text-align:center;min-height:4.9em}
+#formula{font-weight:600;font-size:1.22em;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
+#story{margin-top:.25em;font-size:1em;color:var(--muted);line-height:1.5}
+#depth{font-size:.94em;color:var(--muted)}
+#depth b{color:var(--ink);font:bold 1.22em var(--mono)}
+.legend{gap:1em;color:var(--muted);font-size:.82em;justify-content:space-between;margin:.2em 0 .95em}
+.legend span:before{content:"";display:inline-block;width:.76em;height:.76em;margin-right:.4em;border-radius:2px;background:#bd8060}
+.legend span:nth-child(2):before{background:#729589}
+.legend span:nth-child(3):before{background:#cccabe}
+#words{display:grid;grid-template-rows:repeat(10,1fr);gap:clamp(3px,.56vh,8px);flex:1;min-height:0}
+.slot{display:grid;grid-template-columns:4em 1fr;position:relative;align-items:stretch;font-size:clamp(13px,1.12vw,22px)}
+.slot>span{color:var(--muted);font-size:.9em;align-self:center}
+.slot>div{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:0 .7em;border-radius:5px;position:relative}
+.slot.return>div{background:#f3e2d5;color:#873f25}
+.slot.saved>div{background:#dfeae2;color:var(--teal)}
+.slot b{font-size:.87em;font-weight:500}
+.slot code{font-weight:600}
+.slot.recursive code{padding:.02em .32em;background:#954626;color:#fff9ef;border-radius:4px}
+.slot.empty>div,.slot.popped>div{background:#efeee7;color:#928f85}
+.slot.popped code{font-weight:400}
+.slot.empty code{margin:auto}
+.slot.top>div{box-shadow:inset 0 0 0 2px currentColor}
+.slot.top>span{color:var(--ink);font-weight:bold}
+.slot.top:after{content:"";position:absolute;right:-.65em;top:calc(50% - .32em);border:.32em solid transparent;border-right:.4em solid var(--ink)}
+.slot.access>div,.slot.top:not(.empty)>div{animation:reveal .4s ease-out}
+.slot.access>div{outline:2px dashed #926637;outline-offset:1px}
+@keyframes reveal{from{transform:translateY(-4px);filter:brightness(1.16)}to{transform:none}}
+#stackInfo{justify-content:space-between;border-top:1px solid var(--rule);padding-top:.85em;margin-top:1em;color:var(--muted);font-size:.96em}
+#stackInfo b{color:var(--ink)}
+.registers{border-top:1px solid var(--rule);background:var(--oat);gap:var(--gap)}
+#regs{flex:1;justify-content:space-between}
+#regs>div>span{font:1em var(--mono);color:#41413e}
+#regs small{font:400 .84em var(--sans);color:var(--muted)}
+#regs b{display:block;font-size:1.21em;line-height:1.5;white-space:pre}
+#regs b .zero{color:#858276;font-weight:400}
+#regs .change,#regs b span.new{color:var(--rust)}
+#flags{border-left:1px solid #cfcdc2;padding-left:var(--gap);gap:1.15em}
+#flags div{font:.95em var(--mono);color:var(--muted);text-align:center}
+#flags b{display:block;margin-top:4px;background:var(--warm);border-radius:5px;min-width:1.65em;line-height:1.55;font-size:1.1em}
+#flags b.one{background:var(--teal);color:white}
+footer{background:var(--ink);color:var(--paper);gap:2vw}
+.transport{gap:.42em}
+.transport button{width:36px;height:36px}
+footer button:hover:not(:disabled){background:#3d3d3a}
+#play{background:var(--paper);color:var(--ink);border-radius:50%;width:46px;height:46px}
+#play:hover{background:#e8e6dc}
+footer .switch{background:#262624}
+footer .switch button{color:#c9c7bd}
+footer .switch [aria-pressed=true]{background:#504f49;color:white}
+#seek{flex:1;margin-top:.32em}
+#timeline{display:block;appearance:none;width:100%;height:18px;background:transparent;margin:0;accent-color:var(--paper)}
+#timeline::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,#ede9da var(--fill),#585750 var(--fill))}
+#timeline::-webkit-slider-thumb{appearance:none;background:var(--paper);width:14px;height:14px;margin-top:-5px;border-radius:50%}
+#bookmarks{display:flex;justify-content:space-between;margin-top:4px}
+#bookmarks button{font-size:.86em;color:#aba99f;line-height:1.75;padding:0 .25em}
+#bookmarks [aria-pressed=true]{color:white}
+#bookmarks span{font:1em var(--mono)}
+@media(min-width:1161px){
+  #listing{font-size:clamp(13px,min(1.17vw,2.14vh),23px)}
+  #listing button{grid-template-columns:4.15em 4.1em 1fr}
+  #listing button span:first-child{color:#69685e}
+  #regs b{font-size:1.32em}
+  #regs small{font-size:.9em}
+  .slot{font-size:clamp(14px,1.2vw,23px)}
+  .slot>div{padding:0 .62em}
+  #bookmarks button{font-size:.92em}
+  #story{font-size:1.03em}
+}
+@media(max-width:1050px){#bookmarks span{display:none}}
+.meter{gap:1.4vw;white-space:nowrap}
+#count{color:#aaa89d}
+#count b{color:white;font-size:1.2em}
+select{padding:0 .65em;height:34px;background:#30302e;font-size:.9em;outline-offset:2px}
+dialog{width:min(560px,94vw);background:var(--paper);color:var(--ink);border:0;border-radius:14px;padding:28px;font-size:16px;line-height:1.65}
+dialog::backdrop{background:#14141378}
+dialog small{color:var(--muted)}
+#keys{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-block:1px solid var(--rule);padding:16px 0;font-size:14px}
+kbd{display:inline-block;min-width:3.6em;margin-right:10px;line-height:1.75;text-align:center;background:var(--warm);border-radius:5px}
+@media(max-width:1160px){
+  :root{--gutter:16px;--gap:12px;--fs:14px}
+  main{grid-template-columns:26% minmax(0,1fr) 26%}
+  .switch button{padding:0 9px}
+  #formula{font-size:1.1em}#status{font-size:.84em}
+  #listing button{grid-template-columns:4em 4.1em 1fr}
+  .slot{grid-template-columns:3.6em 1fr}
+  #regs b{font-size:1.1em}
+  #flags{gap:8px}
+  footer{gap:12px}
+}
+@media(max-height:740px) and (min-width:961px){
+  body{grid-template-rows:54px minmax(0,1fr) 65px 73px;min-height:580px}
+  main{padding-block:8px}
+  .heading{margin-bottom:6px}
+  .explain{font-size:.92em;padding-top:6px;min-height:4.1em}
+  #steps{padding:6px 0}
+  #stackInfo{margin-top:.65em;padding-top:.45em}
+  .legend{margin-bottom:.55em}
+}
+@media(max-width:960px){
+  body{display:flex;flex-direction:column;height:auto}
+  header{height:66px}.brand{gap:9px}.brand span{font-size:19px;padding-left:9px}
+  main{grid-template-columns:minmax(0,1fr) 285px;row-gap:22px}
+  .source{order:3;grid-column:1/-1;border:none;padding:0}
+  .center{padding-left:0;min-height:455px}
+  #listing{font-size:16px}#listing button{height:29px}
+  footer{position:sticky;bottom:0;padding-block:8px;gap:6px;z-index:5;flex-wrap:wrap}
+  #seek{order:5;flex-basis:100%}
+  .registers{order:0;padding-block:16px;flex-wrap:wrap}
+  #regs{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
+  #flags{border:0;padding:0}#flags div{display:flex;gap:8px;align-items:center}
+}
+@media(max-width:740px){
+  :root{--gutter:12px}
+  main{display:flex;flex-direction:column}
+  header h1{font-size:22px}.brand span{font-size:16px}
+  nav{gap:0}nav button{font-size:0;padding:0 6px;gap:0}#present{font-size:13px;margin:0;padding:0 9px}
+  #mark{display:none}
+  .center,.stack{padding:0;border:0;min-height:auto}
+  #figure{flex:none;aspect-ratio:660/374}
+  #figure:has(#signals:not([hidden])){aspect-ratio:auto;height:380px}
+  #steps button{font-size:.85em}#steps span{display:none}
+  #story{font-size:13px}.explain{min-height:5em}
+  .slot{font-size:16px;min-height:32px}
+  #regs{grid-template-columns:repeat(2,1fr)}
+  .transport button{width:28px;height:33px}#play{width:36px;height:36px}
+  .transport{gap:2px}#count{font-size:12px}select{font-size:12px;padding:0 4px}
+  footer .switch button{padding:0 6px}
+  #keys{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.lit .pulse,.slot>div{animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="46" height="40" viewBox="0 0 46 40" aria-hidden="true" id="mark"></svg>
+    <h1>Y86-64</h1><span>递归求和</span>
+  </div>
+  <nav>
+    <button id="help" data-icon="keyboard" title="操作说明（?）">快捷键</button>
+    <button id="full" data-icon="full" title="全屏切换（F）">全屏</button>
+    <button id="present" data-icon="screen" title="从第一条指令播放，在第 48 步自动暂停（D）">从头演示</button>
+  </nav>
+</header>
+<main>
+  <section class="source">
+    <div class="heading"><h2>汇编程序</h2><span class="filename">asumr.yo</span></div>
+    <div id="listing"></div>
+  </section>
+  <section class="center">
+    <div class="heading">
+      <h2>数据通路</h2>
+      <span id="status"></span>
+      <div class="switch">
+        <button id="showBoard" aria-pressed="true">主板</button>
+        <button id="showSignals" aria-pressed="false">信号表</button>
+      </div>
+    </div>
+    <div id="figure">
+      <svg id="board" viewBox="0 0 660 374" role="img" aria-label="Y86-64 数据通路主板示意图"></svg>
+      <div id="signals" hidden></div>
+    </div>
+    <div id="steps" aria-label="选择执行阶段"></div>
+    <div class="explain">
+      <div id="formula"></div>
+      <div id="story"></div>
+    </div>
+  </section>
+  <section class="stack">
+    <div class="heading"><h2>调用栈</h2><span id="depth"></span></div>
+    <div class="legend"><span>返回地址</span><span>保存的 %rbx</span><span>已弹出</span></div>
+    <div id="words"></div>
+    <div id="stackInfo"></div>
+  </section>
+</main>
+<section class="registers" aria-label="寄存器与条件码">
+  <div id="regs"></div>
+  <div id="flags"></div>
+</section>
+<footer>
+  <div class="transport">
+    <button id="reset" data-icon="reset" title="回到起点（R）" aria-label="回到起点"></button>
+    <button id="prev" data-icon="prev" title="上一步（←）" aria-label="上一步"></button>
+    <button id="play" data-icon="play" title="播放 / 暂停（空格）" aria-label="播放"></button>
+    <button id="next" data-icon="next" title="下一步（→）" aria-label="下一步"></button>
+  </div>
+  <div class="switch" title="选择单步粒度和播放节奏（M）">
+    <button id="byInst" aria-pressed="true">指令</button>
+    <button id="byStage" aria-pressed="false">阶段</button>
+  </div>
+  <div id="seek">
+    <input id="timeline" type="range" min="1" max="63" value="45" aria-label="定位指令">
+    <div id="bookmarks"></div>
+  </div>
+  <div class="meter">
+    <span id="count"></span>
+    <select id="speed" aria-label="播放速度">
+      <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+      <option value="1" selected>1×</option><option value="1.5">1.5×</option>
+      <option value="2">2×</option><option value="4">4×</option>
+    </select>
+  </div>
+</footer>
+<dialog id="manual">
+  <div class="heading"><h2>现场演示</h2><button id="close" data-icon="close" aria-label="关闭"></button></div>
+  <p>用递归求四个 64 位整数的和。先沿着 <code>call</code> 进入五层 <code>rsum</code>，再沿着 <code>ret</code> 返回，观察累加结果怎样拼出 <code>ABCD ABCD ABCD</code>。</p>
+  <p>“从头演示”会在第 48 条指令结束时暂停。此时栈里有四个相同的 <code>0x090</code>，按空格继续看每次返回时恢复的数据。</p>
+  <div id="keys"></div>
+  <p>点击汇编行定位该行的下一次执行，点击阶段查看该阶段结束时的状态。指令模式快速播放所有阶段，阶段模式放慢到逐个阶段。滑动时间轴定位到指令末尾。</p>
+  <small>轨迹由 cpu.py 运行 test/asumr.yo 生成。主板表示 SEQ 逻辑信号，取指和数据访存共享同一块内存。栈地址和寄存器值用十六进制显示。</small>
+</dialog>
+<script>
+const trace = {"code":{"0":"irmovq stack, %rsp","10":"call main","19":"halt","56":"irmovq array,%rdi","66":"irmovq $4,%rsi","76":"call rsum","85":"ret","86":"xorq %rax,%rax","88":"andq %rsi,%rsi","90":"jle return","99":"pushq %rbx","101":"mrmovq (%rdi),%rbx","111":"irmovq $-1,%r10","121":"addq %r10,%rsi","123":"irmovq $8,%r10","133":"addq %r10,%rdi","135":"call rsum","144":"addq %rbx,%rax","146":"popq %rbx","148":"ret"},"program":[{"before":{"pc":0,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":0,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":0,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":0,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":0,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":0,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":0,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":0,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":0,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":0,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":0,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":512,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":10,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":512,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":3,"ifun":0,"rA":null,"rB":"rsp","valC":512,"valP":10,"bytes":"30f40002000000000000","valA":0,"valB":0,"valE":512,"Cnd":false,"valM":0,"access":null},{"before":{"pc":10,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":512,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":10,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":512,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":10,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":512,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":10,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":512,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":10,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":512,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":10,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":56,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":8,"ifun":0,"rA":null,"rB":null,"valC":56,"valP":19,"bytes":"803800000000000000","valA":0,"valB":512,"valE":504,"Cnd":false,"valM":0,"access":["write",504,19]},{"before":{"pc":56,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":56,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":56,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":56,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":56,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":0,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":56,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":66,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":3,"ifun":0,"rA":null,"rB":"rdi","valC":24,"valP":66,"bytes":"30f71800000000000000","valA":0,"valB":0,"valE":24,"Cnd":false,"valM":0,"access":null},{"before":{"pc":66,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":66,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":66,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":66,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":66,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":66,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":76,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":3,"ifun":0,"rA":null,"rB":"rsi","valC":4,"valP":76,"bytes":"30f60400000000000000","valA":0,"valB":0,"valE":4,"Cnd":false,"valM":0,"access":null},{"before":{"pc":76,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":76,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":76,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":76,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":76,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":76,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":8,"ifun":0,"rA":null,"rB":null,"valC":86,"valP":85,"bytes":"805600000000000000","valA":0,"valB":504,"valE":496,"Cnd":false,"valM":0,"access":["write",496,85]},{"before":{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":3,"rA":"rax","rB":"rax","valC":0,"valP":88,"bytes":"6300","valA":0,"valB":0,"valE":0,"Cnd":false,"valM":0,"access":null},{"before":{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":2,"rA":"rsi","rB":"rsi","valC":0,"valP":90,"bytes":"6266","valA":4,"valB":4,"valE":4,"Cnd":false,"valM":0,"access":null},{"before":{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":7,"ifun":1,"rA":null,"rB":null,"valC":148,"valP":99,"bytes":"719400000000000000","valA":0,"valB":0,"valE":0,"Cnd":false,"valM":0,"access":null},{"before":{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":10,"ifun":0,"rA":"rbx","rB":null,"valC":0,"valP":101,"bytes":"a03f","valA":0,"valB":496,"valE":488,"Cnd":false,"valM":0,"access":["write",488,0]},{"before":{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":0,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":5,"ifun":0,"rA":"rbx","rB":"rdi","valC":0,"valP":111,"bytes":"50370000000000000000","valA":0,"valB":24,"valE":24,"Cnd":false,"valM":55835426829,"access":["read",24,55835426829]},{"before":{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":0,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":3,"ifun":0,"rA":null,"rB":"r10","valC":-1,"valP":121,"bytes":"30faffffffffffffffff","valA":0,"valB":0,"valE":-1,"Cnd":false,"valM":0,"access":null},{"before":{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":4,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"r10","rB":"rsi","valC":0,"valP":123,"bytes":"60a6","valA":-1,"valB":4,"valE":3,"Cnd":false,"valM":0,"access":null},{"before":{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":3,"ifun":0,"rA":null,"rB":"r10","valC":8,"valP":133,"bytes":"30fa0800000000000000","valA":0,"valB":0,"valE":8,"Cnd":false,"valM":0,"access":null},{"before":{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":24,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"r10","rB":"rdi","valC":0,"valP":135,"bytes":"60a7","valA":8,"valB":24,"valE":32,"Cnd":false,"valM":0,"access":null},{"before":{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":8,"ifun":0,"rA":null,"rB":null,"valC":86,"valP":144,"bytes":"805600000000000000","valA":0,"valB":488,"valE":480,"Cnd":false,"valM":0,"access":["write",480,144]},{"before":{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":3,"rA":"rax","rB":"rax","valC":0,"valP":88,"bytes":"6300","valA":0,"valB":0,"valE":0,"Cnd":false,"valM":0,"access":null},{"before":{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":2,"rA":"rsi","rB":"rsi","valC":0,"valP":90,"bytes":"6266","valA":3,"valB":3,"valE":3,"Cnd":false,"valM":0,"access":null},{"before":{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":7,"ifun":1,"rA":null,"rB":null,"valC":148,"valP":99,"bytes":"719400000000000000","valA":0,"valB":0,"valE":0,"Cnd":false,"valM":0,"access":null},{"before":{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":10,"ifun":0,"rA":"rbx","rB":null,"valC":0,"valP":101,"bytes":"a03f","valA":55835426829,"valB":480,"valE":472,"Cnd":false,"valM":0,"access":["write",472,55835426829]},{"before":{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":5,"ifun":0,"rA":"rbx","rB":"rdi","valC":0,"valP":111,"bytes":"50370000000000000000","valA":0,"valB":32,"valE":32,"Cnd":false,"valM":824646303936,"access":["read",32,824646303936]},{"before":{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":3,"ifun":0,"rA":null,"rB":"r10","valC":-1,"valP":121,"bytes":"30faffffffffffffffff","valA":0,"valB":0,"valE":-1,"Cnd":false,"valM":0,"access":null},{"before":{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":3,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"r10","rB":"rsi","valC":0,"valP":123,"bytes":"60a6","valA":-1,"valB":3,"valE":2,"Cnd":false,"valM":0,"access":null},{"before":{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":3,"ifun":0,"rA":null,"rB":"r10","valC":8,"valP":133,"bytes":"30fa0800000000000000","valA":0,"valB":0,"valE":8,"Cnd":false,"valM":0,"access":null},{"before":{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":32,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"r10","rB":"rdi","valC":0,"valP":135,"bytes":"60a7","valA":8,"valB":32,"valE":40,"Cnd":false,"valM":0,"access":null},{"before":{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":8,"ifun":0,"rA":null,"rB":null,"valC":86,"valP":144,"bytes":"805600000000000000","valA":0,"valB":472,"valE":464,"Cnd":false,"valM":0,"access":["write",464,144]},{"before":{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":3,"rA":"rax","rB":"rax","valC":0,"valP":88,"bytes":"6300","valA":0,"valB":0,"valE":0,"Cnd":false,"valM":0,"access":null},{"before":{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":2,"rA":"rsi","rB":"rsi","valC":0,"valP":90,"bytes":"6266","valA":2,"valB":2,"valE":2,"Cnd":false,"valM":0,"access":null},{"before":{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":7,"ifun":1,"rA":null,"rB":null,"valC":148,"valP":99,"bytes":"719400000000000000","valA":0,"valB":0,"valE":0,"Cnd":false,"valM":0,"access":null},{"before":{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":10,"ifun":0,"rA":"rbx","rB":null,"valC":0,"valP":101,"bytes":"a03f","valA":824646303936,"valB":464,"valE":456,"Cnd":false,"valM":0,"access":["write",456,824646303936]},{"before":{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":5,"ifun":0,"rA":"rbx","rB":"rdi","valC":0,"valP":111,"bytes":"50370000000000000000","valA":0,"valB":40,"valE":40,"Cnd":false,"valM":12094812457728,"access":["read",40,12094812457728]},{"before":{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":3,"ifun":0,"rA":null,"rB":"r10","valC":-1,"valP":121,"bytes":"30faffffffffffffffff","valA":0,"valB":0,"valE":-1,"Cnd":false,"valM":0,"access":null},{"before":{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":2,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"r10","rB":"rsi","valC":0,"valP":123,"bytes":"60a6","valA":-1,"valB":2,"valE":1,"Cnd":false,"valM":0,"access":null},{"before":{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":3,"ifun":0,"rA":null,"rB":"r10","valC":8,"valP":133,"bytes":"30fa0800000000000000","valA":0,"valB":0,"valE":8,"Cnd":false,"valM":0,"access":null},{"before":{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":40,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"r10","rB":"rdi","valC":0,"valP":135,"bytes":"60a7","valA":8,"valB":40,"valE":48,"Cnd":false,"valM":0,"access":null},{"before":{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":8,"ifun":0,"rA":null,"rB":null,"valC":86,"valP":144,"bytes":"805600000000000000","valA":0,"valB":456,"valE":448,"Cnd":false,"valM":0,"access":["write",448,144]},{"before":{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":3,"rA":"rax","rB":"rax","valC":0,"valP":88,"bytes":"6300","valA":0,"valB":0,"valE":0,"Cnd":false,"valM":0,"access":null},{"before":{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":2,"rA":"rsi","rB":"rsi","valC":0,"valP":90,"bytes":"6266","valA":1,"valB":1,"valE":1,"Cnd":false,"valM":0,"access":null},{"before":{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":7,"ifun":1,"rA":null,"rB":null,"valC":148,"valP":99,"bytes":"719400000000000000","valA":0,"valB":0,"valE":0,"Cnd":false,"valM":0,"access":null},{"before":{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":99,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":10,"ifun":0,"rA":"rbx","rB":null,"valC":0,"valP":101,"bytes":"a03f","valA":12094812457728,"valB":448,"valE":440,"Cnd":false,"valM":0,"access":["write",440,12094812457728]},{"before":{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":101,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":5,"ifun":0,"rA":"rbx","rB":"rdi","valC":0,"valP":111,"bytes":"50370000000000000000","valA":0,"valB":48,"valE":48,"Cnd":false,"valM":175924544839680,"access":["read",48,175924544839680]},{"before":{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":111,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":3,"ifun":0,"rA":null,"rB":"r10","valC":-1,"valP":121,"bytes":"30faffffffffffffffff","valA":0,"valB":0,"valE":-1,"Cnd":false,"valM":0,"access":null},{"before":{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":1,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":121,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"r10","rB":"rsi","valC":0,"valP":123,"bytes":"60a6","valA":-1,"valB":1,"valE":0,"Cnd":false,"valM":0,"access":null},{"before":{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":-1,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":123,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":3,"ifun":0,"rA":null,"rB":"r10","valC":8,"valP":133,"bytes":"30fa0800000000000000","valA":0,"valB":0,"valE":8,"Cnd":false,"valM":0,"access":null},{"before":{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":48,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":133,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"r10","rB":"rdi","valC":0,"valP":135,"bytes":"60a7","valA":8,"valB":48,"valE":56,"Cnd":false,"valM":0,"access":null},{"before":{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":135,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":8,"ifun":0,"rA":null,"rB":null,"valC":86,"valP":144,"bytes":"805600000000000000","valA":0,"valB":440,"valE":432,"Cnd":false,"valM":0,"access":["write",432,144]},{"before":{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":86,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":3,"rA":"rax","rB":"rax","valC":0,"valP":88,"bytes":"6300","valA":0,"valB":0,"valE":0,"Cnd":false,"valM":0,"access":null},{"before":{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":88,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":2,"rA":"rsi","rB":"rsi","valC":0,"valP":90,"bytes":"6266","valA":0,"valB":0,"valE":0,"Cnd":false,"valM":0,"access":null},{"before":{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":90,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":7,"ifun":1,"rA":null,"rB":null,"valC":148,"valP":99,"bytes":"719400000000000000","valA":0,"valB":0,"valE":0,"Cnd":true,"valM":0,"access":null},{"before":{"pc":148,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":148,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":432,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1}],"icode":9,"ifun":0,"rA":null,"rB":null,"valC":0,"valP":149,"bytes":"90","valA":432,"valB":432,"valE":440,"Cnd":false,"valM":144,"access":["read",432,144]},{"before":{"pc":144,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},"stages":[{"pc":144,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":1,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":0,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"rbx","rB":"rax","valC":0,"valP":146,"bytes":"6030","valA":175924544839680,"valB":0,"valE":175924544839680,"Cnd":false,"valM":0,"access":null},{"before":{"pc":146,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":146,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":175924544839680,"rsp":440,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":11,"ifun":0,"rA":"rbx","rB":null,"valC":0,"valP":148,"bytes":"b03f","valA":440,"valB":440,"valE":448,"Cnd":false,"valM":12094812457728,"access":["read",440,12094812457728]},{"before":{"pc":148,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":148,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":448,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":9,"ifun":0,"rA":null,"rB":null,"valC":0,"valP":149,"bytes":"90","valA":448,"valB":448,"valE":456,"Cnd":false,"valM":144,"access":["read",448,144]},{"before":{"pc":144,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":144,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":175924544839680,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"rbx","rB":"rax","valC":0,"valP":146,"bytes":"6030","valA":12094812457728,"valB":175924544839680,"valE":188019357297408,"Cnd":false,"valM":0,"access":null},{"before":{"pc":146,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":146,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":12094812457728,"rsp":456,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":11,"ifun":0,"rA":"rbx","rB":null,"valC":0,"valP":148,"bytes":"b03f","valA":456,"valB":456,"valE":464,"Cnd":false,"valM":824646303936,"access":["read",456,824646303936]},{"before":{"pc":148,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":148,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":464,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":9,"ifun":0,"rA":null,"rB":null,"valC":0,"valP":149,"bytes":"90","valA":464,"valB":464,"valE":472,"Cnd":false,"valM":144,"access":["read",464,144]},{"before":{"pc":144,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":144,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":188019357297408,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"rbx","rB":"rax","valC":0,"valP":146,"bytes":"6030","valA":824646303936,"valB":188019357297408,"valE":188844003601344,"Cnd":false,"valM":0,"access":null},{"before":{"pc":146,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":146,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":824646303936,"rsp":472,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":11,"ifun":0,"rA":"rbx","rB":null,"valC":0,"valP":148,"bytes":"b03f","valA":472,"valB":472,"valE":480,"Cnd":false,"valM":55835426829,"access":["read",472,55835426829]},{"before":{"pc":148,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":148,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":480,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":9,"ifun":0,"rA":null,"rB":null,"valC":0,"valP":149,"bytes":"90","valA":480,"valB":480,"valE":488,"Cnd":false,"valM":144,"access":["read",480,144]},{"before":{"pc":144,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":144,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":188844003601344,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":144,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":6,"ifun":0,"rA":"rbx","rB":"rax","valC":0,"valP":146,"bytes":"6030","valA":55835426829,"valB":188844003601344,"valE":188899839028173,"Cnd":false,"valM":0,"access":null},{"before":{"pc":146,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":146,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":55835426829,"rsp":488,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":146,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":11,"ifun":0,"rA":"rbx","rB":null,"valC":0,"valP":148,"bytes":"b03f","valA":488,"valB":488,"valE":496,"Cnd":false,"valM":0,"access":["read",488,0]},{"before":{"pc":148,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":148,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":496,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":148,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":85,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":9,"ifun":0,"rA":null,"rB":null,"valC":0,"valP":149,"bytes":"90","valA":496,"valB":496,"valE":504,"Cnd":false,"valM":85,"access":["read",496,85]},{"before":{"pc":85,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":85,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":85,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":85,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":85,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":504,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":85,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":512,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},{"pc":19,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":512,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1}],"icode":9,"ifun":0,"rA":null,"rB":null,"valC":0,"valP":86,"bytes":"90","valA":504,"valB":504,"valE":512,"Cnd":false,"valM":19,"access":["read",504,19]},{"before":{"pc":19,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":512,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":1},"stages":[{"pc":19,"regs":{"rax":188899839028173,"rcx":0,"rdx":0,"rbx":0,"rsp":512,"rbp":0,"rsi":0,"rdi":56,"r8":0,"r9":0,"r10":8,"r11":0,"r12":0,"r13":0,"r14":0},"cc":{"ZF":0,"SF":0,"OF":0},"stat":2}],"icode":0,"ifun":0,"bytes":"00"}]};
+// 主板的封装、焊盘、排线和丝印都在同一 SVG 坐标系中绘制。
+const $ = id => document.getElementById(id);
+const repeat = (n, draw) => Array.from({length:n}, (_, i) => draw(i)).join('');
+const chips = {
+  pc:  [108, 99, 'PC', '程序计数器'], ins: [330, 99, 'I-MEM', '指令存储器'],
+  reg: [552, 99, 'REG', '寄存器组'], mux: [108, 263, 'MUX', '地址选择器'],
+  mem: [330, 263, 'D-MEM', '数据存储器'], alu: [552, 263, 'ALU', '算术逻辑单元']
+};
+
+// 方向按实际数据流定义，末端的箭头指向接收元件。
+const links = {
+  fetch: ['pc','ins','M174 99H264'],
+  src: ['ins','reg','M396 99H486'],
+  operands: ['reg','alu','M536 144V218'],
+  constant: ['ins','alu','M372 144V157L407 192H481L508 219'],
+  address: ['alu','mem','M486 263H396'],
+  store: ['reg','mem','M510 144L483 171H420L372 219'],
+  savePC: ['ins','mem','M330 144V218'],
+  writeE: ['alu','reg','M568 218V144'],
+  writeM: ['mem','reg','M376 222L423 175H487L514 148V144'],
+  target: ['ins','mux','M288 144L251 181H188L150 219'],
+  returnPC: ['mem','mux','M264 263H174'],
+  branch: ['alu','mux','M519 307V315L505 329H155L141 315V307'],
+  commit: ['mux','pc','M108 218V144']
+};
+
+function chip([x,y,title,sub], index, id) {
+  const pins = repeat(2, s => `<g transform="scale(${s?-1:1} ${s?-1:1})">
+    ${repeat(14, i => `<rect x="${-54+i*8}" y="-47" width="4" height="12" rx="1" fill="url(#pin)"/>`)}
+    ${repeat(9, i => `<rect x="-68" y="${-34+i*8}" width="12" height="4" rx="1" fill="url(#gold)"/>`)}
+  </g>`);
+  return `<g transform="translate(${x} ${y})" class="chip" id="chip-${id}">
+    ${pins}
+    <rect x="-60" y="-38" width="120" height="78" rx="5" fill="#0b1915"/>
+    <rect class="rim" x="-60" y="-40" width="120" height="77" rx="5" fill="url(#ceramic)" stroke="#89938a"/>
+    <path d="M-56 33V-36H56" fill="none" stroke="#aaa" opacity=".36"/>
+    <path d="M-56 33H56V-36" fill="none" stroke="#111" opacity=".7"/>
+    <circle class="light" cx="-49" cy="-29" r="3" fill="#787d70"/>
+    <text x="47" y="-25" text-anchor="end" fill="#b6b7a9" font-size="9">U0${index+1}</text>
+    <text class="chipName" text-anchor="middle" y="0" font-weight="bold" fill="#fff9e9" font-size="25">${title}</text>
+    <text text-anchor="middle" y="22" fill="#f2ecda" font-size="15" style="font-family:var(--sans)">${sub}</text>
+  </g>`;
+}
+
+function drawBoard() {
+  const hole = (x,y) => `<g transform="translate(${x} ${y})">
+    <circle r="11" fill="#b49961" stroke="#e3cd91"/><circle r="7" fill="#23352f"/>
+    <circle r="5" fill="#f5f4ed"/></g>`;
+  const resistor = (x,y,vertical=false) => `<g transform="translate(${x} ${y}) rotate(${vertical?90:0})">
+    <rect x="-10" y="-4" width="20" height="8" fill="#bdc2ac" rx="1"/>
+    <rect x="-6" y="-4" width="12" height="8" rx="1" fill="#172322"/>
+    <path d="M-3 0h6" stroke="#a09874"/></g>`;
+  const cap = (x,y) => `<g transform="translate(${x} ${y})">
+    <circle r="12" fill="#152822" stroke="#9ca890"/><circle r="9" fill="url(#gold)"/>
+    <path d="M-5-5L5 5M-5 5L5-5" stroke="#756342" stroke-width="1.6"/></g>`;
+  const bus = (d,dx,dy,n) => repeat(n,i=>`<path transform="translate(${dx*i},${dy*i})" d="${d}"/>`);
+  const channels = Object.entries(links).map(([name,[,,d]]) =>
+    `<g id="link-${name}" class="link"><path d="${d}" class="wire"/><path d="${d}" class="pulse" pathLength="100"/></g>`).join('');
+  $('board').innerHTML = `
+  <defs>
+    <linearGradient id="substrate" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#35594f"/><stop offset=".56" stop-color="#21453e"/><stop offset="1" stop-color="#193a34"/>
+    </linearGradient>
+    <linearGradient id="ceramic" x2=".3" y2="1"><stop stop-color="#3b3e39"/><stop offset="1" stop-color="#1c211f"/></linearGradient>
+    <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#a98f61"/><stop offset=".48" stop-color="#f3dea5"/><stop offset="1" stop-color="#ba9258"/></linearGradient>
+    <linearGradient id="pin"><stop stop-color="#9c8e65"/><stop offset=".5" stop-color="#e9d8ab"/><stop offset="1" stop-color="#a28e63"/></linearGradient>
+    <pattern id="dotwork" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".72" fill="#f2e7ba" opacity=".13"/></pattern>
+    <marker id="arrow" orient="auto" markerWidth="10" markerHeight="10" refX="8" refY="5" markerUnits="userSpaceOnUse">
+      <path d="M0 0L10 5L0 10Z" fill="#ffda83"/></marker>
+  </defs>
+  <rect x="2" y="7" width="656" height="365" rx="17" fill="#102e25"/>
+  <rect x="2" y="2" width="656" height="365" rx="17" fill="url(#substrate)" stroke="#15392f" stroke-width="2"/>
+  <rect x="3" y="3" width="654" height="363" rx="16" fill="url(#dotwork)"/>
+  <rect x="11" y="11" width="638" height="344" rx="11" fill="none" stroke="#97a788" opacity=".55"/>
+  <g fill="none" stroke="#a4b487" stroke-width="1.25" opacity=".48">
+    ${bus("M60 61V47L76 31H165L190 56V96",4,3,6)}
+    ${bus("M315 69V52L294 31H248L219 60V95",4,-3,5)}
+    ${bus("M348 64V45L369 24H430L456 50V102",4,3,6)}
+    ${bus("M520 59V46L543 23H602L629 50V136L606 159H588",4,2,5)}
+    ${bus("M57 117L24 150V236L58 270",4,2,5)}
+    ${bus("M69 132V196L90 217V234",5,0,6)}
+    ${bus("M119 129V165L151 197V232",5,0,5)}
+    ${bus("M558 114V248",5,0,6)}
+    ${bus("M541 115V247",-5,0,4)}
+    ${bus("M141 77H306",0,5,10)}
+    ${bus("M372 77H503",0,5,10)}
+    ${bus("M147 243H284",0,5,9)}
+    ${bus("M376 243H510",0,5,9)}
+    ${bus("M606 201L631 226V306L610 327H563L546 310V295",-3,3,6)}
+    ${bus("M168 286L199 317H255L280 292",2,-4,5)}
+    ${bus("M69 300L99 330H122L139 347H172",5,0,5)}
+    ${bus("M313 293V337",6,0,8)}
+    ${bus("M378 291L404 317H460L492 285",3,-4,5)}
+    ${bus("M178 206H230L280 156V128",0,4,5)}
+    ${bus("M116 124L162 170H227L253 144",4,-4,5)}
+    ${bus("M295 131V235",5,0,14)}
+    ${bus("M361 119L402 160H475L498 137",0,-4,5)}
+    ${bus("M383 232L414 201H461L490 230",0,4,5)}
+  </g>
+  ${[[26,26],[634,26],[26,340],[634,340]].map(p=>hole(...p)).join('')}
+  ${[[203,54],[446,56],[606,180],[224,309],[437,307]].map(p=>cap(...p)).join('')}
+  ${repeat(3,i=>resistor(193+i*13,142,true)+resistor(427+i*13,139,true)+resistor(261+i*14,187,true))}
+  ${repeat(2,i=>resistor(53,169+13*i)+resistor(631,168+13*i)+resistor(197+44*i,217))}
+  ${repeat(22,i=>`<circle cx="${59+i*9}" cy="19" r="2.2" stroke="#aea479" fill="#112f25"/>`)}
+  ${repeat(36,i=>`<rect x="${183+i*8.2}" y="345" width="6.2" height="22" fill="url(#pin)" rx="1"/>`)}
+  <g fill="#e6e2c8" letter-spacing="1">
+    <text x="330" y="29" text-anchor="middle" font-size="13" font-weight="bold">Y86–64</text>
+    <text x="50" y="346" font-size="12">SEQ / 01</text>
+    <text x="607" y="348" text-anchor="end" font-size="11">64 BIT</text>
+  </g>
+  <g fill="none">${channels}</g>
+  ${Object.entries(chips).map(([id,c],i)=>chip(c,i,id)).join('')}
+  <g id="busLabels" text-anchor="middle" font-weight="bold" font-size="16"></g>`;
+}
+
+// 标签避开箭头和封装。快速播放时只保留较长时间停留的 PC 选择信号。
+function lightBoard(paths, extra, t, j, fast) {
+  const tags = {
+    fetch:[219,77,hex(t.before.pc)], src:[441,77,'src'],
+    operands:[555,182,t.icode===6?'A, B':'valB'], constant:[416,177,'valC'],
+    address:[441,241,hex(t.valE??0)],store:[443,157,'valA'],savePC:[330,184,'valP'],
+    writeE:[584,181,'valE'],writeM:[444,159,'valM'],
+    target:[216,165,t.op==='call'||t.Cnd?'valC':'valP'],returnPC:[219,241,'valM'],
+    branch:[330,326,'Cnd = '+Number(!!t.Cnd)],commit:[73,180,hex(t.stages.at(-1).pc)]
+  };
+  $('board').style.setProperty('--pulse',fast?(j===5?450:150)/Number($('speed').value)+'ms':'1.15s');
+  $('busLabels').innerHTML=fast&&j!==5?'':paths.map(name=>{
+    const [x,y,text]=tags[name];
+    const w=text.length*9+14;
+    return `<g transform="translate(${x} ${y})">
+      <rect x="${-w/2}" y="-12" width="${w}" height="24" rx="4" fill="#ffdf93" stroke="#695535"/>
+      <text y="5" fill="#2e291e">${text}</text></g>`;
+  }).join('');
+  const active = new Set(extra);
+  for (const [name,[a,b]] of Object.entries(links)) {
+    const on = paths.includes(name);
+    $('link-'+name).classList.toggle('lit',on);
+    if (on) { active.add(a); active.add(b); }
+  }
+  for (const key of Object.keys(chips))
+    $('chip-'+key).classList.toggle('lit',active.has(key));
+}
+
+// 回放索引只记录 UI 所需的层数和栈槽来源，数值均取自 Python 的真实快照。
+const {code, program} = trace;
+const labels = ['取指','译码','执行','访存','写回','更新 PC'];
+const hex = (v,n=3) => '0x'+v.toString(16).toUpperCase().padStart(n,'0');
+const value = v => v < 0 ? String(v).replace('-','−') : hex(v,v>4095?12:3);
+const pad = i => String(i).padStart(2,'0');
+const word = v => v.toString(16).toUpperCase().padStart(12,'0');
+const assembly = t => code[t.before.pc];
+const frames = [];
+const topAddress = 0x200;
+let memory = {}, depth = 0;
+
+for (const [i,t] of program.entries()) {
+  t.op = assembly(t).split(' ')[0];
+  t.start = frames.length;
+  for (const [j,state] of t.stages.entries()) {
+    if (j===3 && t.access?.[0]==='write') {
+      const [,at,v] = t.access;
+      memory = {...memory,[at]:{v,ret:t.op==='call',owner:depth}};
+    }
+    if (j===5) {
+      if (t.op==='call' && state.pc===0x56) depth++;
+      if (t.op==='ret' && depth>0) depth--;
+    }
+    frames.push({i,j,t,state,depth,memory});
+  }
+  t.end = frames.length-1;
+}
+
+const transportIcons = {
+  keyboard:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M6 12h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M8 15h8"/>',
+  screen:'<path d="M2 4h20M4 4v13h16V4M12 17v4m-4 0h8"/><path fill="currentColor" stroke="none" d="M10 7l6 3.5-6 3.5z"/>',
+  full:'<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>',
+  shrink:'<path d="M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6"/>',
+  reset:'<path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/>',
+  prev:'<path d="M5 5v14M19 5l-10 7 10 7Z" fill="currentColor"/>',
+  next:'<path d="M19 5v14M5 5l10 7-10 7Z" fill="currentColor"/>',
+  play:'<path fill="currentColor" d="M6.5 4l13 8-13 8Z"/>',
+  pause:'<path d="M8 5v14m8-14v14" stroke-width="4"/>',
+  close:'<path d="M5 5l14 14M19 5L5 19"/>'
+};
+function icon(key){
+  return `<svg aria-hidden="true" width="19" height="19" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" viewBox="0 0 24 24">${transportIcons[key]}</svg>`;
+}
+function initUI(){
+  drawBoard();
+  $('mark').innerHTML = repeat(10,i=>`<path d="M${3+i*2.5} 36L${4+i*2.5} 23L${18+i*2.5} 16L${19+i*2.5} 3" stroke="currentColor" fill="none" stroke-width="1.75"/>`);
+  document.querySelectorAll('[data-icon]').forEach(button=>button.insertAdjacentHTML('afterbegin',icon(button.dataset.icon)));
+  const sections = {0:'_start',56:'main',86:'rsum'};
+  for(const [pc,asm] of Object.entries(code)){
+    const [op,...args] = asm.split(' ');
+    const params = args.join('').replace(',',', ');
+    if(sections[pc]) $('listing').insertAdjacentHTML('beforeend',`<div class="label">${sections[pc]}:</div>`);
+    const row = document.createElement('button');
+    row.id = 'line'+pc;
+    row.innerHTML = `<span>${hex(+pc)}</span><b>${op}</b><span>${params}</span>`;
+    row.title = '定位到 '+asm+' 的下一次执行';
+    row.onclick = ()=>{
+      const matches = program.filter(t=>t.before.pc===+pc);
+      goto((matches.find(t=>t.start>cursor) || matches[0]).start);
+    };
+    $('listing').append(row);
+  }
+  labels.forEach((name,j)=>{
+    const el = document.createElement('button');
+    el.innerHTML = `<span>${j+1}</span>${name}`;
+    el.onclick = ()=>inspectStage(j);
+    $('steps').append(el);
+  });
+  $('words').innerHTML = repeat(10,i=>{
+    const at=topAddress-8*(i+1);
+    return `<div id="slot${at}" class="slot"><span>${hex(at)}</span><div><b></b><code></code></div></div>`;
+  });
+  const names = ['rax','rbx','rdi','rsi','r10','rsp'];
+  $('regs').innerHTML = names.map((n,i)=>`<div><span>%${n} <small>${['累加值','当前元素','数组指针','剩余个数','常数','栈顶'][i]}</small></span><b id="reg-${n}"></b></div>`).join('');
+  $('flags').innerHTML = ['ZF','SF','OF'].map(n=>`<div>${n}<b id="flag-${n}"></b></div>`).join('');
+  $('keys').innerHTML = [
+    ['空格','播放或暂停'],['←  →','后退或前进一步'],['M','切换指令与阶段'],['R','回到第一条指令'],
+    ['D','从头演示'],['F','切换全屏'],['1 – 5','跳至五个讲解节点'],['?','打开操作说明']
+  ].map(([key,n])=>`<div><kbd>${key}</kbd>${n}</div>`).join('');
+  marks.forEach(([step,label],i)=>{
+    const button = document.createElement('button');
+    button.innerHTML='<span>'+pad(step)+'</span> '+label;
+    button.title='第 '+step+' 条指令（'+(i+1)+'）';
+    button.onclick=()=>jump(i);
+    $('bookmarks').append(button);
+  });
+}
+
+// 每条指令的六阶段注解与主板上的有向信号共用同一份映射。
+function signals(t){
+  const {op,valA:a,valB:b,valC:c,valE:e,valP:p,rA,rB,access}=t;
+  const rows=[];
+  const add=(line,notes,paths=[],extra=[])=>rows.push({line,notes,paths,extra});
+  const stack=['pushq','popq','call','ret'].includes(op);
+  const isALU=t.icode===6;
+  const hasConstant=['call','jle','irmovq','mrmovq'].includes(op);
+  const ins=assembly(t);
+  if(op==='halt'){
+    add('PC '+hex(t.before.pc)+'  →  halt','取到停机指令，PC 保持不变。',['fetch']);
+    return rows;
+  }
+  add('PC '+hex(t.before.pc)+'  →  '+ins,
+    'valP = '+hex(p)+(hasConstant?'　valC = '+value(c):'')+'　机器码 '+t.bytes.toUpperCase(),['fetch']);
+
+  const srcA = ['ret','popq'].includes(op)?'rsp':isALU||op==='pushq'?rA:null;
+  const srcB = stack?'rsp':isALU||op==='mrmovq'?rB:null;
+  const decode = [srcA && '%'+srcA+' → valA',srcB && '%'+srcB+' → valB'].filter(Boolean);
+  const operands = [srcA && 'valA = '+value(a),srcB && 'valB = '+value(b)].filter(Boolean);
+  if (decode.length) add(decode.join('   ·   '),operands.join('　'),['src']);
+  else add('无寄存器读取',op==='jle'?'跳转条件由上一条指令设置的条件码决定。':'立即数已在取指时读出。',[],['ins']);
+
+  if (op==='jle'){
+    const {SF,OF,ZF}=t.before.cc;
+    add(`(${SF} ⊕ ${OF}) ∨ ${ZF} = ${+t.Cnd}   →   Cnd`, t.Cnd?'剩余个数为零，准备跳到 return。':'还有元素，继续保存 %rbx。',[],['alu']);
+  }else if (isALU){
+    const sign={xorq:'⊕',andq:'&',addq:'+'}[op];
+    const cc=t.stages[2].cc;
+    add(`%${rB} ${sign} %${rA}  →  valE = ${value(e)}`,`ZF = ${cc.ZF}　 SF = ${cc.SF}　 OF = ${cc.OF}`,['operands']);
+  }else if (stack){
+    const delta=op==='call'||op==='pushq'?'− 8':'+ 8';
+    add(`${hex(b)} ${delta}  →  valE = ${hex(e)}`,'计算新栈顶，%rsp 将在写回阶段更新。',['operands']);
+  }else if(op==='mrmovq'){
+    add(`${hex(b)} + ${c}  →  valE = ${hex(e)}`,'基址与偏移量相加，得到数组元素地址。',['constant','operands']);
+  }else add('valC  →  valE = '+value(e),'立即数直接传给写回通路，条件码保持不变。',['constant']);
+
+  if(!access) add('无数据访存','本条指令不读写数据内存。');
+  else {
+    const [action,at,v]=access;
+    const dest='M['+hex(at)+']';
+    if(action==='write'){
+      add(`${op==='call'?'valP':'valA'} ${value(v)}  →  ${dest}`,
+        op==='call'?'在新栈顶保存返回地址。':'在新栈顶保存调用者的 %rbx。',['address',op==='call'?'savePC':'store']);
+    }else{
+      add(`${dest}  →  valM = ${value(v)}`,op==='ret'?'从旧栈顶读出返回地址。':op==='popq'?'从旧栈顶取回上一层的 %rbx。':'读出当前数组元素。',stack?['store']:['address']);
+    }
+  }
+  if(stack){
+    const pop=op==='popq';
+    add('valE → %rsp = '+hex(e)+(pop?'   ·   valM → %rbx':''),
+        pop?'恢复 %rbx = '+value(t.valM):'栈指针从 '+hex(b)+' 移至 '+hex(e)+'。',
+        pop?['writeE','writeM']:['writeE']);
+  }else if(op==='mrmovq') add('valM → %rbx = '+value(t.valM),'保存本层的数组元素，等待递归返回。',['writeM']);
+  else if(op==='jle') add('无寄存器写回','条件判断只影响下一条指令地址。');
+  else add('valE → %'+rB+' = '+value(e),'寄存器原值为 '+value(t.before.regs[rB])+'。',['writeE']);
+
+  const next=t.stages[5].pc;
+  const from=op==='ret'?'valM':op==='call'||t.Cnd?'valC':'valP';
+  const routes=[from==='valM'?'returnPC':'target','commit'];
+  if(op==='jle') routes.push('branch');
+  add('PC '+hex(t.before.pc)+'  →  '+hex(next)+'  ('+from+')',
+    from==='valM'?'返回地址来自旧栈顶。':from==='valC'?'使用指令编码中的目标地址。':'按指令长度顺序前进。',routes);
+  return rows;
+}
+
+function describe({t,depth,i}){
+  const n=t.before.regs.rsi;
+  switch(t.before.pc){
+    case 0: return '初始化栈顶为 0x200，栈向低地址增长。';
+    case 10:return '保存返回地址 0x013，进入 main。';
+    case 19:return '求和完成，%rsp 恢复至 0x200，处理器停机。';
+    case 56:return '将数组首地址 0x018 放入 %rdi。';
+    case 66:return '共 4 个元素，每个元素占 8 字节。';
+    case 76:return '从 main 进入第一层 rsum，返回地址为 0x055。';
+    case 85:return 'main 返回，下一条指令是 halt。';
+    case 86:return '进入第 '+depth+' 层 rsum，先将返回值清零。';
+    case 88:return '检查剩余个数 '+n+'，用与运算设置条件码。';
+    case 90:return n?'还有 '+n+' 个元素，继续深入下一层。':'递归终点。栈中有四个 0x090，分别对应四次调用。';
+    case 99:return '先保存调用者的 %rbx，下一条指令将覆盖它。';
+    case 101:return '从 '+hex(t.before.regs.rdi)+' 读取第 '+(5-n)+' 个元素。';
+    case 111:return '准备常数 −1，用加法递减计数器。';
+    case 121:return '剩余元素从 '+n+' 个减至 '+(n-1)+' 个。';
+    case 123:return '每个元素占 8 字节，准备移动数组指针。';
+    case 133:return '数组指针向后移动 8 字节。';
+    case 135:return '第 '+(4-n)+' 次递归调用，将返回地址 0x090 压栈。';
+    case 144:return '第 '+(1+[50,53,56,59].indexOf(i+1))+' 次累加，%rax 得到 '+word(t.valE)+'。';
+    case 146:return '恢复调用者的 %rbx，%rax 中的部分和保持不变。';
+    case 148:return t.valM===0x55?'最外层 rsum 返回 main，数组求和完成。':'从栈中取回 0x090，回到调用者的加法指令。';
+  }
+}
+
+const marks = [[1,'初始化'],[5,'递归深入'],[48,'递归终点'],[50,'逐层累加'],[63,'停机']];
+let cursor = location.hash==='#start'?0:program[44].end;
+let playing=false, byStage=false, presenting=false, timer;
+const active = (el,on)=>el.setAttribute('aria-pressed',String(on));
+
+function renderStack({t,j,state,depth,memory}){
+  $('depth').innerHTML='递归深度 <b>'+depth+'</b> / 5';
+  const sp=state.regs.rsp;
+  const accessed = j===3 && t.access ? t.access[1] : null;
+  const pending=accessed!==null && t.access[0]==='write';
+  for(let at=0x1f8;at>=0x1b0;at-=8){
+    const row=$('slot'+at), slot=memory[at];
+    const live=slot && (sp<=at || (pending && accessed===at));
+    const atTop = at===sp;
+    const classes=['slot',slot?(slot.ret?'return':'saved'):'empty',
+      slot&&!live?'popped':'',atTop?'top':'',accessed===at?'access':'',
+      depth===5&&slot?.ret&&slot.v===0x90?'recursive':''];
+    row.className=classes.join(' ');
+    const note=slot?(slot.ret?'RET · '+(slot.owner?'#'+slot.owner:at===0x1f8?'入口':'main'):'%rbx'):'';
+    row.querySelector('b').textContent=note;
+    row.querySelector('code').textContent=!slot?'—':slot.ret?hex(slot.v):word(slot.v);
+    row.title=slot?(slot.ret?'返回地址 ':'保存的 %rbx ')+value(slot.v)+' · '+(slot.owner?'rsum 第 '+slot.owner+' 层':'程序入口')+(live?'':'（已弹出）'):'未使用';
+  }
+  const usage=sp?topAddress-sp:0;
+  $('stackInfo').innerHTML=`<span>%rsp <b>${sp?hex(sp):'未初始化'}</b></span><span>已用 <b>${usage} B</b></span>`;
+}
+
+function renderRegisters({state,t,j}){
+  const previous=j?t.stages[j-1]:t.before;
+  for(const n of ['rax','rbx','rdi','rsi','r10','rsp']){
+    const node=$('reg-'+n),v=state.regs[n];
+    const changed=v!==previous.regs[n];
+    if(n==='rax'||n==='rbx'){
+      const before=word(t.before.regs[n]);
+      const digits=word(v);
+      const html=repeat(12,k=>(k&&k%4===0?' ':'')+'<span class="'+(digits[k]!==before[k]?'new':digits[k]==='0'?'zero':'')+'">'+digits[k]+'</span>');
+      if(node.innerHTML!==html) node.innerHTML=html;
+    }else node.textContent=n==='rsi'||n==='r10'?value(v).replace('0x00','0x'):hex(v);
+    node.classList.toggle('change',changed);
+  }
+  for(const [flag,v] of Object.entries(state.cc)){
+    $('flag-'+flag).textContent=v;
+    $('flag-'+flag).classList.toggle('one',!!v);
+  }
+}
+
+function render(){
+  const f=frames[cursor], {i,j,t,state}=f;
+  const rows=t.signals, stage=rows[j];
+  const live=playing&&!byStage;
+  $('status').innerHTML=`<i class="${state.stat===2?'halt':''}"></i>${state.stat===2?'HLT':'AOK'} <b>PC ${hex(state.pc)}</b>`;
+  const line=$('line'+t.before.pc);
+  if (!line.classList.contains('current')){
+    document.querySelector('.current')?.classList.remove('current');
+    line.classList.add('current');
+    const panel=$('listing');
+    if (line.offsetTop<panel.scrollTop||line.offsetTop+line.offsetHeight>panel.scrollTop+panel.clientHeight)
+      panel.scrollTop=line.offsetTop-panel.clientHeight/2;
+  }
+  lightBoard(stage.paths,stage.extra,t,j,live);
+  Array.from($('steps').children).forEach((el,k)=>{
+    el.disabled=k>=rows.length;
+    el.title=rows[k]?.line||'halt 在取指后停机';
+    active(el,k===j);
+  });
+  if (!$('signals').hidden){
+    $('signals').innerHTML=rows.map((s,k)=>`<button data-stage="${k}" aria-pressed="${k===j}"><b>${labels[k]}</b><span>${s.line}<small>${s.notes}</small></span></button>`).join('');
+  }
+  // 快速播放时保持整条指令的字幕稳定，暂停或逐阶段时显示当前信号。
+  $('formula').textContent=live?hex(t.before.pc)+'   '+assembly(t):stage.line;
+  $('story').textContent=live||j===5||state.stat===2?describe(f):stage.notes;
+  renderStack(f);
+  renderRegisters(f);
+  $('timeline').value=i+1;
+  $('timeline').style.setProperty('--fill',(i/(program.length-1)*100)+'%');
+  $('count').innerHTML=`<b>${pad(i+1)}</b> / ${program.length}`;
+  const selected=marks.filter(([step])=>i+1>=step).length-1;
+  Array.from($('bookmarks').children).forEach((el,k)=>active(el,k===selected));
+  $('prev').disabled=cursor===0;
+  $('next').disabled=cursor===frames.length-1;
+  active($('byInst'),!byStage);
+  active($('byStage'),byStage);
+  $('play').innerHTML=icon(playing?'pause':'play');
+  $('play').setAttribute('aria-label',playing?'暂停':'播放');
+  $('present').classList.toggle('running',presenting);
+}
+
+function pause(){
+  playing=false;
+  clearTimeout(timer);
+}
+function goto(index){
+  pause();
+  presenting=false;
+  cursor=Math.max(0,Math.min(frames.length-1,index));
+  render();
+}
+function jump(index){
+  const t=program[marks[index][0]-1];
+  goto(index===0?t.start:t.end);
+}
+function inspectStage(j){
+  byStage=true;
+  goto(frames[cursor].t.start+j);
+}
+function step(dir){
+  const {i,t}=frames[cursor];
+  if(byStage) goto(cursor+dir);
+  else if(dir>0) goto(cursor<t.end?t.end:program[i+1]?.end??cursor);
+  else goto(program[i-1]?.end??0);
+}
+function schedule(){
+  clearTimeout(timer);
+  const {j}=frames[cursor];
+  const duration=byStage?1100:(j===5?450:150);
+  timer=setTimeout(()=>{
+    cursor++;
+    if(cursor===frames.length-1 || (presenting&&cursor===program[47].end)){
+      pause();
+      presenting=false;
+    }
+    render();
+    if(playing) schedule();
+  },duration/Number($('speed').value));
+}
+function toggle(){
+  if(playing) pause();
+  else{
+    if(cursor===frames.length-1)cursor=0;
+    playing=true;
+    schedule();
+  }
+  render();
+}
+function setMode(stage){
+  byStage=stage;
+  render();
+  if(playing) schedule();
+}
+function setView(table){
+  $('board').hidden=table;
+  $('board').style.display=table?'none':'';
+  $('signals').hidden=!table;
+  active($('showBoard'),!table);
+  active($('showSignals'),table);
+  render();
+}
+function present(){
+  goto(0);
+  presenting=true;
+  byStage=false;
+  $('speed').value='1';
+  setView(false);
+  toggle();
+}
+async function full(){
+  try{
+    if(document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  }catch{
+    $('full').textContent='请按 F11';
+  }
+}
+function help(){
+  pause();
+  render();
+  $('manual').showModal();
+}
+
+program.forEach(t=>t.signals=signals(t));
+initUI();
+$('showBoard').onclick=()=>setView(false);
+$('showSignals').onclick=()=>setView(true);
+$('signals').onclick=ev=>{
+  const el=ev.target.closest('button');
+  if(el) inspectStage(Number(el.dataset.stage));
+};
+$('byInst').onclick=()=>setMode(false);
+$('byStage').onclick=()=>setMode(true);
+$('timeline').oninput=ev=>goto(program[Number(ev.target.value)-1].end);
+$('speed').onchange=()=>{if(playing)schedule(); $('speed').blur();};
+$('prev').onclick=()=>step(-1);
+$('next').onclick=()=>step(1);
+$('play').onclick=toggle;
+$('reset').onclick=()=>goto(0);
+$('present').onclick=present;
+$('full').onclick=full;
+$('help').onclick=help;
+$('close').onclick=()=>$('manual').close();
+$('manual').onclick=e=>{ if(e.target===$('manual')) $('manual').close(); };
+document.addEventListener('fullscreenchange',()=>{
+  $('full').innerHTML=document.fullscreenElement?icon('shrink')+'退出全屏':icon('full')+'全屏';
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&playing){pause();render();}
+});
+document.addEventListener('keydown',ev=>{
+  if(ev.altKey||ev.ctrlKey||ev.metaKey||$('manual').open||ev.target.tagName==='SELECT') return;
+  const key=ev.key.toLowerCase();
+  const actions={' ':toggle,arrowright:()=>step(1),arrowleft:()=>step(-1),r:()=>goto(0),
+    home:()=>goto(0),end:()=>goto(frames.length-1),f:full,d:present,m:()=>setMode(!byStage),'?':help};
+  if(actions[key]){ev.preventDefault();if(!ev.repeat||key.startsWith('arrow'))actions[key]();}
+  if(/^[1-5]$/.test(key)) jump(Number(key)-1);
+});
+render();
+
+</script>
+</body>
+</html>

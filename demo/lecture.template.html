@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Y86-64 · 从指令到递归</title>
+<style>/* lecture.css */</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 46 40" id="mark" aria-hidden="true"></svg><strong>Y86-64</strong><span>从指令到递归</span></div>
+  <nav aria-label="讲解章节"><button>指令分类</button><button>六阶段执行</button><button>实现心得</button><button>递归求和</button></nav>
+  <div id="tools"><button id="help" title="快捷键与讲解路线（?）" aria-label="讲解指南">?</button><button id="full" title="全屏（F）" aria-label="切换全屏"><svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.9"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></div>
+</header>
+<main>
+  <section id="intro">
+    <div class="lead"><h1><strong>12 种指令，</strong>一条数据通路。</h1><p>顺序处理器 SEQ 每次执行一条指令。<br>操作码决定各阶段读取什么、计算什么、写到哪里。</p></div>
+    <div id="ribbon"></div>
+    <div id="families"></div>
+  </section>
+  <section id="lab" hidden>
+    <aside id="catalog"></aside>
+    <article id="flow">
+      <div class="row"><h2 id="asm"></h2><small id="length"></small></div>
+      <div class="row sub"><code id="machine"></code><div id="options"></div></div>
+      <div id="stages"></div>
+    </article>
+    <aside id="inspect"></aside>
+    <div id="below"></div>
+  </section>
+  <section id="insight" hidden>
+    <div class="lead"><h1><strong>一个 %rsp，</strong>两个值。</h1><div id="quizTabs"><button>01　压栈</button><button>02　弹栈</button></div></div>
+    <div id="experiment">
+      <article><small id="quizSource"></small><h2 id="quizAsm"></h2><p id="given"></p>
+        <h3 id="ask"></h3><div id="choices"></div><p id="feedback" role="status"></p>
+      </article>
+      <aside><div class="row"><h2>执行顺序</h2><button id="replay">重新推演 ↻</button></div>
+        <div id="sequence"></div><div id="moral"></div>
+      </aside>
+    </div>
+  </section>
+</main>
+<footer>
+  <div id="location"></div>
+  <div id="controls"></div>
+  <div id="pages"><button id="back" aria-label="上一个讲解节点">←</button><button id="forward"></button></div>
+</footer>
+<dialog id="guide">
+  <div class="row"><h2>讲解路线</h2><button id="close">关闭 ×</button></div>
+  <p><b>分类与数据流 · 2–3 分钟</b><br>用左右键沿着代表指令讲解。先观察 nop 的顺序地址，然后看访存和 ALU，比较 cmove 与 je，最后看栈操作和函数调用。</p>
+  <p><b>实现心得 · 1 分钟</b><br>先请观众预测 %rsp，再逐步展示真实读写。两次写回同一个寄存器时，最后一次写入决定结果。</p>
+  <p><b>递归求和 · 1–2 分钟</b><br>按 D 从头播放，在第 48 步自动暂停，按空格继续。也可以切换至独立的主板演示页。</p>
+  <div id="keys"></div>
+  <small>示例均由 cpu.py 执行。讲解页记录阶段结束时的状态，未到的阶段显示预览。独立指令每次从同一组寄存器值开始，条件对照只调整初始 ZF。</small>
+</dialog>
+<script>
+const data=/* trace */;
+/* figures.js */
+/* lecture.js */
+</script>
+</body>
+</html>

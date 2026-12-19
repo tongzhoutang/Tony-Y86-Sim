@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Y86-64 · 递归求和 — asumr.yo</title>
+<style>/* style.css */</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="46" height="40" viewBox="0 0 46 40" aria-hidden="true" id="mark"></svg>
+    <h1>Y86-64</h1><span>递归求和</span>
+  </div>
+  <nav>
+    <button id="help" data-icon="keyboard" title="操作说明（?）">快捷键</button>
+    <button id="full" data-icon="full" title="全屏切换（F）">全屏</button>
+    <button id="present" data-icon="screen" title="从第一条指令播放，在第 48 步自动暂停（D）">从头演示</button>
+  </nav>
+</header>
+<main>
+  <section class="source">
+    <div class="heading"><h2>汇编程序</h2><span class="filename">asumr.yo</span></div>
+    <div id="listing"></div>
+  </section>
+  <section class="center">
+    <div class="heading">
+      <h2>数据通路</h2>
+      <span id="status"></span>
+      <div class="switch">
+        <button id="showBoard" aria-pressed="true">主板</button>
+        <button id="showSignals" aria-pressed="false">信号表</button>
+      </div>
+    </div>
+    <div id="figure">
+      <svg id="board" viewBox="0 0 660 374" role="img" aria-label="Y86-64 数据通路主板示意图"></svg>
+      <div id="signals" hidden></div>
+    </div>
+    <div id="steps" aria-label="选择执行阶段"></div>
+    <div class="explain">
+      <div id="formula"></div>
+      <div id="story"></div>
+    </div>
+  </section>
+  <section class="stack">
+    <div class="heading"><h2>调用栈</h2><span id="depth"></span></div>
+    <div class="legend"><span>返回地址</span><span>保存的 %rbx</span><span>已弹出</span></div>
+    <div id="words"></div>
+    <div id="stackInfo"></div>
+  </section>
+</main>
+<section class="registers" aria-label="寄存器与条件码">
+  <div id="regs"></div>
+  <div id="flags"></div>
+</section>
+<footer>
+  <div class="transport">
+    <button id="reset" data-icon="reset" title="回到起点（R）" aria-label="回到起点"></button>
+    <button id="prev" data-icon="prev" title="上一步（←）" aria-label="上一步"></button>
+    <button id="play" data-icon="play" title="播放 / 暂停（空格）" aria-label="播放"></button>
+    <button id="next" data-icon="next" title="下一步（→）" aria-label="下一步"></button>
+  </div>
+  <div class="switch" title="选择单步粒度和播放节奏（M）">
+    <button id="byInst" aria-pressed="true">指令</button>
+    <button id="byStage" aria-pressed="false">阶段</button>
+  </div>
+  <div id="seek">
+    <input id="timeline" type="range" min="1" max="63" value="45" aria-label="定位指令">
+    <div id="bookmarks"></div>
+  </div>
+  <div class="meter">
+    <span id="count"></span>
+    <select id="speed" aria-label="播放速度">
+      <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+      <option value="1" selected>1×</option><option value="1.5">1.5×</option>
+      <option value="2">2×</option><option value="4">4×</option>
+    </select>
+  </div>
+</footer>
+<dialog id="manual">
+  <div class="heading"><h2>现场演示</h2><button id="close" data-icon="close" aria-label="关闭"></button></div>
+  <p>用递归求四个 64 位整数的和。先沿着 <code>call</code> 进入五层 <code>rsum</code>，再沿着 <code>ret</code> 返回，观察累加结果怎样拼出 <code>ABCD ABCD ABCD</code>。</p>
+  <p>“从头演示”会在第 48 条指令结束时暂停。此时栈里有四个相同的 <code>0x090</code>，按空格继续看每次返回时恢复的数据。</p>
+  <div id="keys"></div>
+  <p>点击汇编行定位该行的下一次执行，点击阶段查看该阶段结束时的状态。指令模式快速播放所有阶段，阶段模式放慢到逐个阶段。滑动时间轴定位到指令末尾。</p>
+  <small>轨迹由 cpu.py 运行 test/asumr.yo 生成。主板表示 SEQ 逻辑信号，取指和数据访存共享同一块内存。栈地址和寄存器值用十六进制显示。</small>
+</dialog>
+<script>
+const trace = /* data */;
+/* board.js */
+/* player.js */
+</script>
+</body>
+</html>
