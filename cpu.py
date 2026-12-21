@@ -201,12 +201,12 @@ class Y86Simulator:
         self.CC["OF"] = int(not (-(1 << 63) <= result < (1 << 63)))
 
     def memory_stage(self):
-        """访存：压栈写入新栈顶，弹栈从旧栈顶读取。"""
+        """访存：读写内存。压栈写入新栈顶，弹栈从旧栈顶读取。"""
         self.valM = 0
 
         if self.icode in (I_RMMOVQ, I_PUSHQ):
             # pushq %rsp 压入的是译码时保存的旧 %rsp。
-            self.write_mem(self.valE, 8, self.valA)
+            self.write_mem(self.valE, 8, self.valA)  # valA写进valE地址的内存里
         elif self.icode == I_CALL:
             self.write_mem(self.valE, 8, self.valP)  # 保存返回地址
         elif self.icode == I_MRMOVQ:
